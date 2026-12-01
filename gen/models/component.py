@@ -11,6 +11,7 @@ from models.submodels.tasks import tasks
 import models.submodels.ided_suite as ided_suite_module
 from util import ada
 from util import model_loader
+from util import redo
 from util import redo_arg
 from util import filesystem
 import os
@@ -100,6 +101,49 @@ class component_submodel(base):
         is part of.
         """
         self.assembly = assembly
+
+    def get_assembly_dependencies(self, assembly):
+        """
+        Override this method if set_assembly() depends on models that are
+        generated from the assembly. Return a list of (model name, model
+        type) for the models that set_assembly() will call
+        depend_on_model() for. The assembly builds the models that all of
+        its components name here together, in parallel, before it is
+        loaded into any of them. A model that is not named here is still
+        built when set_assembly() depends on it, but by itself, while
+        everything else waits.
+
+        This is called before set_assembly(), so use the assembly passed
+        in and not self.assembly.
+        """
+        return []
+
+    def depend_on_model(self, model_name, model_type, description, hint=""):
+        """
+        Depend on a model that is generated from the assembly, building it
+        if it has not been built yet, and return the path to its model
+        file. The description says what the model is in the error raised
+        when no model of this name and type can be found, and the hint is
+        added to the end of that error.
+
+        Note that this causes a circular dependency loop if the generator
+        of the model does not load the assembly with shallow_load set to
+        True.
+        """
+        model_path = model_loader.get_model_file_path(
+            model_name, model_types=[model_type]
+        )
+        if not model_path:
+            raise ModelException(
+                "Could not find "
+                + description
+                + " model file: '"
+                + model_name
+                + "'."
+                + ((" " + hint) if hint else "")
+            )
+        redo.redo_ifchange(model_path)
+        return model_path
 
     def final(self):
         """
@@ -923,6 +967,21 @@ class component(base):
             self.instance_queue_size = int(queue_depth * max_size)
         elif self.connectors.requires_queue():
             self.instance_queue_size = self.init_base.get_parameter_value("Queue_Size")
+
+    def get_assembly_dependencies(self, assembly):
+        """
+        Return the model files that the submodels of this component will
+        depend on when the assembly is loaded into them.
+        """
+        model_files = []
+        for m in self.submodels.values():
+            for model_name, model_type in m.get_assembly_dependencies(assembly):
+                model_path = model_loader.get_model_file_path(
+                    model_name, model_types=[model_type]
+                )
+                if model_path:
+                    model_files.append(model_path)
+        return model_files
 
     def set_assembly(self, assembly):
         self.instance_assembly_model = assembly
