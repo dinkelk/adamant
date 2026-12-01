@@ -62,9 +62,9 @@ def _build_all_ada_object_dependencies(
                 ali_dest = object_link_dir + os.sep + ali_base
 
                 if os.path.isfile(obj):
-                    filesystem.safe_symlink(obj, obj_dest)
+                    filesystem.safe_symlink(obj, obj_dest, relative=bool(custom_object_link_dir))
                 if os.path.isfile(ali):
-                    filesystem.safe_symlink(ali, ali_dest)
+                    filesystem.safe_symlink(ali, ali_dest, relative=bool(custom_object_link_dir))
 
     def _get_immediate_dependencies(object_files):
         # Build object files that we need to find dependencies for:
@@ -243,7 +243,7 @@ class build_executable(build_rule_base):
         for obj in existing_c_objects:
             obj_base = os.path.basename(obj)
             obj_dest = obj_dir + os.sep + obj_base
-            filesystem.safe_symlink(obj, obj_dest)
+            filesystem.safe_symlink(obj, obj_dest, relative=True)
 
         # Set the verbosity level to low if debug is on:
         verbosity = ""

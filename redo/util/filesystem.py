@@ -15,11 +15,14 @@ def safe_makedir(directory):
     pathlib.Path(directory).mkdir(parents=True, exist_ok=True)
 
 
-def safe_symlink(filename, link_filename, overwrite=False):
+def safe_symlink(filename, link_filename, overwrite=False, relative=False):
     def do_link():
         try:
-            debug.debug_print("ln -s " + filename + " " + link_filename)
-            os.symlink(filename, link_filename)
+            target = filename
+            if relative:
+                target = os.path.relpath(filename, os.path.dirname(link_filename))
+            debug.debug_print("ln -s " + target + " " + link_filename)
+            os.symlink(target, link_filename)
         except OSError:
             # If the host machine does not allow symlinks, ie. Windows, then
             # let's just copy the file instead.
