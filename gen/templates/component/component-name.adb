@@ -852,6 +852,14 @@ package body Component.{{ name }} is
       end;
    end Execute_Command;
 
+   not overriding procedure Send_Command_Response (Self : in out Base_Instance; Cmd : in Command.T; Status : in Command_Response_Status.E) is
+      use Command_Types;
+   begin
+      if Cmd.Header.Source_Id /= No_Response_Source_Id then
+         Self.Command_Response_T_Send_If_Connected ((Source_Id => Cmd.Header.Source_Id, Registration_Id => Self.Command_Reg_Id, Command_Id => Cmd.Header.Id, Status => Status));
+      end if;
+   end Send_Command_Response;
+
    not overriding procedure Execute_Register_Commands (Self : in out Base_Instance; Cmd : in Command.T) is
       use Command_Types;
    begin

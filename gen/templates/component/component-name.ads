@@ -560,6 +560,9 @@ private
    -------------------------------------------
    -- Dispatch command to correct handler:
    not overriding function Execute_Command (Self : in out Base_Instance; Cmd : in Command.T) return Command_Response_Status.E;
+   -- Send the command response for an executed command. A command sent with the no response
+   -- source ID, Command_Types.No_Response_Source_Id, gets no response.
+   not overriding procedure Send_Command_Response (Self : in out Base_Instance; Cmd : in Command.T; Status : in Command_Response_Status.E);
 
    -- Default implementation of register commands. Override if you want different behavior.
    not overriding procedure Register_Commands (Self : in out Base_Instance; Arg : in Command_Registration_Request.T);

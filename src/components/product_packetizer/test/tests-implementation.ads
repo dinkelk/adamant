@@ -39,6 +39,8 @@ private
    overriding procedure Test_Full_Queue (Self : in out Instance);
    -- This unit test tests the special packet period items that can be emitted inside a product packetizer packet.
    overriding procedure Test_Packet_Period_Items (Self : in out Instance);
+   -- This unit test tests that a command sent with the no response source ID is executed and gets no command response.
+   overriding procedure Test_No_Response_Command (Self : in out Instance);
 
    -- Test data and state:
    type Instance is new Tests.Base_Instance with record
