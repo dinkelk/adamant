@@ -1261,4 +1261,37 @@ package body Tests.Implementation is
       Packet_Data_Product_Ids_Assert.Eq (T.Packet_Period_Item_Bad_Id_History.Get (1), (Packet_Id => 15, Data_Product_Id => 999));
    end Test_Packet_Period_Items;
 
+   overriding procedure Test_No_Response_Command (Self : in out Instance) is
+      T : Component.Product_Packetizer.Implementation.Tester.Instance_Access renames Self.Tester;
+      The_Tick : constant Tick.T := ((0, 0), 1);
+
+      -- Command object, set to send its commands with the no response source ID:
+      Commands : Product_Packetizer_Commands.Instance;
+   begin
+      Commands.Disable_Command_Responses;
+      Natural_Assert.Eq (Natural (Commands.Get_Source_Id), Natural (Command_Types.No_Response_Source_Id));
+
+      -- Send command to disable packet 1:
+      T.Command_T_Send (Commands.Disable_Packet ((Id => 7)));
+
+      -- Send tick, expect the command executed and no command response:
+      T.Tick_T_Send (The_Tick);
+      Natural_Assert.Eq (T.Packet_Disabled_History.Get_Count, 1);
+      Packet_Period_Assert.Eq (T.Packet_Disabled_History.Get (1), (Id => 7, Period => 3));
+      Natural_Assert.Eq (T.Command_Response_T_Recv_Sync_History.Get_Count, 0);
+
+      -- A failed command gets no command response either:
+      T.Command_T_Send (Commands.Disable_Packet ((Id => 99)));
+      T.Tick_T_Send (The_Tick);
+      Natural_Assert.Eq (T.Invalid_Packet_Id_Commanded_History.Get_Count, 1);
+      Natural_Assert.Eq (T.Command_Response_T_Recv_Sync_History.Get_Count, 0);
+
+      -- The same command with a routable source ID gets its response:
+      Commands.Set_Source_Id (3);
+      T.Command_T_Send (Commands.Enable_Packet ((Id => 7)));
+      T.Tick_T_Send (The_Tick);
+      Natural_Assert.Eq (T.Command_Response_T_Recv_Sync_History.Get_Count, 1);
+      Command_Response_Assert.Eq (T.Command_Response_T_Recv_Sync_History.Get (1), (Source_Id => 3, Registration_Id => 0, Command_Id => T.Commands.Get_Enable_Packet_Id, Status => Success));
+   end Test_No_Response_Command;
+
 end Tests.Implementation;
