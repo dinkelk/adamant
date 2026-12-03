@@ -545,6 +545,37 @@ def _pregenerate_codegen_targets(source_files):
     return [item[0] for item, ok in finished if ok]
 
 
+def pregenerate_models(model_files):
+    """
+    Pre-generate the model files that do not exist yet, in parallel, and
+    register each with redo-done. This is for a model that depends on
+    generated models while it loads. The caller must still redo-ifchange
+    each file, which records its dependency on the file and builds any
+    file that could not be generated here.
+
+    More than one process can load the same model at the same time, so
+    this holds a lock for the session while it works. A process that waits
+    for the lock finds the files generated when it gets it. A process
+    started from inside this function does nothing here, since the lock it
+    would wait for is held on its behalf.
+    """
+    if os.environ.get("DISABLE_PREGEN") or os.environ.get("PREGENERATING_MODELS"):
+        return
+    session_dir = os.environ.get("SESSION_TMP_DIR")
+    model_files = [f for f in dict.fromkeys(model_files) if not os.path.isfile(f)]
+    if not model_files or not session_dir or not os.path.isdir(session_dir):
+        return
+
+    from filelock import FileLock
+
+    with FileLock(os.path.join(session_dir, "pregenerate_models.lck")):
+        os.environ["PREGENERATING_MODELS"] = "True"
+        try:
+            _pregenerate_codegen_targets(model_files)
+        finally:
+            del os.environ["PREGENERATING_MODELS"]
+
+
 def pregenerate_and_redo_done(source_files):
     """
     Pre-generate source file targets in-process (in parallel), then
