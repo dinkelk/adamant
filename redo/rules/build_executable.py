@@ -38,9 +38,9 @@ def _build_all_ada_object_dependencies(
     ada_object_file, source_db, build_target, custom_object_link_dir
 ):
     """
-    Given a list of object files, redo-ifchange on all dependency
-    object files. This function is recursive, and will redo-ifchange
-    the entire dependency chain.
+    Given an object file that has already been built, redo-ifchange on
+    all dependency object files. This function is recursive, and will
+    redo-ifchange the entire dependency chain.
     """
     deps = []
 
@@ -67,10 +67,9 @@ def _build_all_ada_object_dependencies(
                     filesystem.safe_symlink(ali, ali_dest)
 
     def _get_immediate_dependencies(object_files):
-        # Build object files that we need to find dependencies for:
-        redo.redo_ifchange(object_files)
-
-        # Read the dependency files for each object we just built and construct
+        # The object files must already be built, since building an object
+        # is what writes its dependency file.
+        # Read the dependency files for each object and construct
         # a list of dependencies:
         dep_files = list(dict.fromkeys([of + ".deps" for of in object_files]))
         obj_deps = []
@@ -112,7 +111,7 @@ def _build_all_ada_object_dependencies(
 
                     bo._precompile_objects(objects_to_prebuild)
 
-            # Depend on new sources:
+            # Depend on new sources, which also builds any that were not prebuilt:
             redo.redo_ifchange(new_objects)
             sym_link_objects(new_objects)
             # Add them to the overall dependency list:
