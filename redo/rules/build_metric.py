@@ -5,6 +5,7 @@ from util import target
 from util import filesystem
 from util import redo_arg
 from util import shell
+from util import linked_metric
 from base_classes.build_rule_base import build_rule_base
 from database.build_target_database import build_target_database
 from database.utility_database import utility_database
@@ -36,6 +37,74 @@ def _get_include_list():
     with utility_database() as db:
         build_path = db.get_source_build_path()
     return build_path
+
+
+def _linked_metrics(metric_cmd, sources, elf_file, output_prefix):
+    """
+    Return the text of the metrics of an executable without the subprogram
+    bodies that the linker removed from it. See util/linked_metric.py for
+    how these are found. They are listed in the file
+    output_prefix.not_linked.txt.
+    """
+    linked = linked_metric.load_linked_lines(elf_file)
+    if not any(os.path.basename(source) in linked for source in sources):
+        return "Not available. The executable has no debug information for the sources analyzed.\n"
+
+    # Run gnatmetric once more for its XML output, which gives the lines
+    # and metrics of each subprogram body.
+    sources_file = output_prefix + ".sources.txt"
+    xml_file = output_prefix + ".xml"
+    with open(sources_file, "w") as f:
+        f.write("\n".join(sources) + "\n")
+    status = shell.try_run_command(
+        metric_cmd + " -q --no-text-output --generate-xml-output --xml-file-name=" + xml_file
+        + " --files=" + sources_file
+    )
+    if status != 0:
+        return "Not available. gnatmetric failed to produce XML output.\n"
+    metrics = linked_metric.load_source_metrics(xml_file, linked)
+
+    not_linked_file = output_prefix + ".not_linked.txt"
+    with open(not_linked_file, "w") as f:
+        for m in metrics:
+            f.write("".join(line + "\n" for line in m.not_linked))
+
+    to_return = (
+        "The metrics above count every line of the sources analyzed. The linked metrics\n"
+        "below do not count the subprogram bodies that are not linked into the executable.\n"
+        "The bodies not counted are listed in:\n"
+        + not_linked_file + "\n"
+    )
+    autocode_regex = re.compile(r".*build/src/.*\.ad[sb]$")
+    autocode = [m for m in metrics if autocode_regex.match(m.source)]
+    handcode = [m for m in metrics if not autocode_regex.match(m.source)]
+    for name, group in (("Autocoded", autocode), ("Handcoded", handcode), ("Total", metrics)):
+        code_lines = sum(m.code_lines for m in group)
+        logical_sloc = sum(m.logical_sloc for m in group)
+        to_return += "\n" + name + ":\n"
+        to_return += "  code lines          : %d\n" % code_lines
+        to_return += "  linked code lines   : %d\n" % (
+            code_lines - sum(m.not_linked_code_lines for m in group)
+        )
+        to_return += "  logical SLOC        : %d\n" % logical_sloc
+        to_return += "  linked logical SLOC : %d\n" % (
+            logical_sloc - sum(m.not_linked_logical_sloc for m in group)
+        )
+    return to_return
+
+
+def _write_linked_metrics(metric_cmd, sources, elf_file, output_prefix):
+    """
+    Write the linked metrics of an executable. These are an addition to
+    the report, so a failure to produce them is reported in their place
+    and does not fail the build of the report.
+    """
+    try:
+        text = _linked_metrics(metric_cmd, sources, elf_file, output_prefix)
+    except Exception as e:
+        text = "Not available. " + type(e).__name__ + ": " + str(e) + "\n"
+        sys.stderr.write("Warning: linked metrics could not be produced for " + elf_file + ": " + str(e) + "\n")
+    sys.stdout.write("\nLinked Metrics:\n" + text)
 
 
 class build_metric(build_rule_base):
@@ -268,6 +337,9 @@ class build_metric(build_rule_base):
                 run_cmd(cmd, " ".join(handcode_deps), "\nHandcoded Metrics:")
             if deps:
                 run_cmd(cmd, " ".join(deps), "\nTotal Metrics:")
+                _write_linked_metrics(
+                    cmd, deps, elf_file, os.path.join(metric_dir, redo_no_txt_base)
+                )
         else:
             assert False, "Should never get here. This is a bug :("
 
