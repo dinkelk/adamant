@@ -39,19 +39,16 @@ def _get_include_list():
     return build_path
 
 
-def _write_linked_metrics(metric_cmd, sources, elf_file, output_prefix):
+def _linked_metrics(metric_cmd, sources, elf_file, output_prefix):
     """
-    Write the metrics of an executable again without the subprogram bodies
-    that the linker removed from it. See util/linked_metric.py for how these
-    are found. They are listed in the file output_prefix.not_linked.txt.
+    Return the text of the metrics of an executable without the subprogram
+    bodies that the linker removed from it. See util/linked_metric.py for
+    how these are found. They are listed in the file
+    output_prefix.not_linked.txt.
     """
-    sys.stdout.write("\nLinked Metrics:\n")
     linked = linked_metric.load_linked_lines(elf_file)
     if not any(os.path.basename(source) in linked for source in sources):
-        sys.stdout.write(
-            "Not available. The executable has no debug information for the sources analyzed.\n"
-        )
-        return
+        return "Not available. The executable has no debug information for the sources analyzed.\n"
 
     # Run gnatmetric once more for its XML output, which gives the lines
     # and metrics of each subprogram body.
@@ -59,10 +56,12 @@ def _write_linked_metrics(metric_cmd, sources, elf_file, output_prefix):
     xml_file = output_prefix + ".xml"
     with open(sources_file, "w") as f:
         f.write("\n".join(sources) + "\n")
-    shell.run_command(
+    status = shell.try_run_command(
         metric_cmd + " -q --no-text-output --generate-xml-output --xml-file-name=" + xml_file
         + " --files=" + sources_file
     )
+    if status != 0:
+        return "Not available. gnatmetric failed to produce XML output.\n"
     metrics = linked_metric.load_source_metrics(xml_file, linked)
 
     not_linked_file = output_prefix + ".not_linked.txt"
@@ -70,7 +69,7 @@ def _write_linked_metrics(metric_cmd, sources, elf_file, output_prefix):
         for m in metrics:
             f.write("".join(line + "\n" for line in m.not_linked))
 
-    sys.stdout.write(
+    to_return = (
         "The metrics above count every line of the sources analyzed. The linked metrics\n"
         "below do not count the subprogram bodies that are not linked into the executable.\n"
         "The bodies not counted are listed in:\n"
@@ -82,15 +81,30 @@ def _write_linked_metrics(metric_cmd, sources, elf_file, output_prefix):
     for name, group in (("Autocoded", autocode), ("Handcoded", handcode), ("Total", metrics)):
         code_lines = sum(m.code_lines for m in group)
         logical_sloc = sum(m.logical_sloc for m in group)
-        sys.stdout.write("\n" + name + ":\n")
-        sys.stdout.write("  code lines          : %d\n" % code_lines)
-        sys.stdout.write(
-            "  linked code lines   : %d\n" % (code_lines - sum(m.not_linked_code_lines for m in group))
+        to_return += "\n" + name + ":\n"
+        to_return += "  code lines          : %d\n" % code_lines
+        to_return += "  linked code lines   : %d\n" % (
+            code_lines - sum(m.not_linked_code_lines for m in group)
         )
-        sys.stdout.write("  logical SLOC        : %d\n" % logical_sloc)
-        sys.stdout.write(
-            "  linked logical SLOC : %d\n" % (logical_sloc - sum(m.not_linked_logical_sloc for m in group))
+        to_return += "  logical SLOC        : %d\n" % logical_sloc
+        to_return += "  linked logical SLOC : %d\n" % (
+            logical_sloc - sum(m.not_linked_logical_sloc for m in group)
         )
+    return to_return
+
+
+def _write_linked_metrics(metric_cmd, sources, elf_file, output_prefix):
+    """
+    Write the linked metrics of an executable. These are an addition to
+    the report, so a failure to produce them is reported in their place
+    and does not fail the build of the report.
+    """
+    try:
+        text = _linked_metrics(metric_cmd, sources, elf_file, output_prefix)
+    except Exception as e:
+        text = "Not available. " + type(e).__name__ + ": " + str(e) + "\n"
+        sys.stderr.write("Warning: linked metrics could not be produced for " + elf_file + ": " + str(e) + "\n")
+    sys.stdout.write("\nLinked Metrics:\n" + text)
 
 
 class build_metric(build_rule_base):
