@@ -245,14 +245,14 @@ package body Component.Parameters.Implementation.Tester is
    end Parameter_Stage_Failed;
 
    -- A parameter value could not be updated.
-   overriding procedure Parameter_Update_Failed (Self : in out Instance; Arg : in Parameter_Operation_Status.T) is
+   overriding procedure Parameter_Update_Failed (Self : in out Instance; Arg : in Parameter_Component_Operation_Status.T) is
    begin
       -- Push the argument onto the test history for looking at later:
       Self.Parameter_Update_Failed_History.Push (Arg);
    end Parameter_Update_Failed;
 
    -- A parameter value could not be validated.
-   overriding procedure Parameter_Validation_Failed (Self : in out Instance; Arg : in Parameter_Operation_Status.T) is
+   overriding procedure Parameter_Validation_Failed (Self : in out Instance; Arg : in Parameter_Component_Operation_Status.T) is
    begin
       -- Push the argument onto the test history for looking at later:
       Self.Parameter_Validation_Failed_History.Push (Arg);
@@ -267,7 +267,7 @@ package body Component.Parameters.Implementation.Tester is
 
    -- A component did not discard its staged parameters after a staging sequence was
    -- abandoned.
-   overriding procedure Parameter_Discard_Failed (Self : in out Instance; Arg : in Parameter_Operation_Status.T) is
+   overriding procedure Parameter_Discard_Failed (Self : in out Instance; Arg : in Parameter_Component_Operation_Status.T) is
    begin
       -- Push the argument onto the test history for looking at later:
       Self.Parameter_Discard_Failed_History.Push (Arg);
