@@ -620,6 +620,26 @@ class assembly(subassembly):
             with model_cache_database(mode=DATABASE_MODE.READ_WRITE) as db:
                 db.store_model(self.full_filename, self, variant="shallow")
 
+    def _build_component_dependencies(self):
+        """
+        Build the models that the components will depend on when this
+        assembly is loaded into them. Each component would otherwise have
+        redo build its models when it is loaded, one model at a time.
+        """
+        from util import pregenerate
+
+        model_files = []
+        for component in self.components.values():
+            if component.name not in self.shallow_load_component_list:
+                try:
+                    model_files.extend(component.get_assembly_dependencies(self))
+                except Exception:
+                    # A component that cannot name its models has something
+                    # wrong with it. Loading the assembly into it reports
+                    # what, with the instance it happened in.
+                    pass
+        pregenerate.pregenerate_models(model_files)
+
     def load(self):
         # Initialize the subassemblies dictionary:
         self.subassemblies = OrderedDict()  # Map of subassembly name to assembly object
@@ -896,6 +916,10 @@ class assembly(subassembly):
             # circular dependencies, that a generator might disable the running of this code. That is why
             # this flag exists.
             if not self.shallow_load:
+                # Build the models that the components depend on to load the
+                # assembly, all together, before any of them asks for one.
+                self._build_component_dependencies()
+
                 # Load the assembly into the component models:
                 for component in self.components.values():
                     try:
